@@ -4,8 +4,8 @@ emu_summary.py — Summarise Emu abundance output with optional comparison
 to a reference mock community.
 
 Usage:
-    python3 emu_summary.py --result <path/to/*_rel-abundance.tsv>
-    python3 emu_summary.py --result <...> --reference references/zymobiomics_d6305.json
+    python3 emu/emu_summary.py --result <path/to/*_rel-abundance.tsv>
+    python3 emu/emu_summary.py --result <...> --reference emu/references/zymobiomics_d6305.json
 
 The Emu TSV has these columns (header row present):
     tax_id  abundance  ...  species  ...  estimated counts

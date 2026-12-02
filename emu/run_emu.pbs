@@ -29,7 +29,7 @@ SAMPLE_NAME="Positive_control"
 
 # Reference mock community for the post-run comparison.
 # Set to "" (empty) to skip the comparison (e.g. for non-control samples).
-# Options: "zymobiomics_d6305"  |  ""  (or add your own to references/)
+# Options: "zymobiomics_d6305"  |  ""  (or add your own to emu/references/)
 REFERENCE="zymobiomics_d6305"
 
 # Minimum abundance threshold passed to Emu
@@ -44,8 +44,8 @@ MINIFORGE="${TOOLS}/miniforge3"
 EMU_ENV="${TOOLS}/emu_env"
 EMU_DB="${TOOLS}/emu_db"
 
-# Directory holding emu_summary.py + references/
-SCRIPT_DIR="/g/data/vz35/ONT_16s_workflow/tools/brf_ont_16s_workflow"
+# Directory holding emu_summary.py + references/ (the emu/ folder of the repo)
+SCRIPT_DIR="/g/data/vz35/ONT_16s_workflow/tools/brf_ont_16s_workflow/emu"
 
 #============================================================
 # Derived paths — output and logs live next to the input
