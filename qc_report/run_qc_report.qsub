@@ -12,7 +12,7 @@
 
 #--------README---------------------------------------------------------------
 # Per-sample QC report (PASS / CHECK / FAIL) for a finished pipeline run.
-# Wraps qc_report.py; writes everything to <output_dir>/qc_report/.
+# Wraps qc_report/qc_report.py; writes everything to <output_dir>/qc_report/.
 #
 # run_script.qsub already runs qc_report.py at the end of every job, so this
 # wrapper is only for re-running it: after changing qc_config.yaml, on a past
@@ -20,12 +20,12 @@
 # (demux_qc/ + read_counts_summary.txt) -- no FASTQ, Minibar or Chopper --
 # and takes seconds:
 #
-#   qsub -v output_dir=<run output dir> run_qc_report.qsub
+#   qsub -v output_dir=<run output dir> qc_report/run_qc_report.qsub
 #
 # Or chain it after a pipeline job run with run_qc_report=0:
 #
 #   jid=$(qsub run_script.qsub)
-#   qsub -W depend=afterok:$jid -v output_dir=<run output dir> run_qc_report.qsub
+#   qsub -W depend=afterok:$jid -v output_dir=<run output dir> qc_report/run_qc_report.qsub
 #
 # output_dir: run_script.qsub builds it from the date its job *starts*, so
 # pass the real dir with -v output_dir=... rather than relying on today's
@@ -45,7 +45,7 @@
 #
 # Test a dev copy without editing this script:
 #
-#   qsub -v output_dir=<run>,tools_dir=<dev checkout> run_qc_report.qsub
+#   qsub -v output_dir=<run>,tools_dir=<dev checkout> qc_report/run_qc_report.qsub
 #-----------------------------------------------------------------------------
 
 set -euo pipefail
@@ -62,8 +62,8 @@ output_dir=${output_dir:-/g/data/vz35/ONT_16s_workflow/minibar_output/ONT_16S_TB
 
 #--------DONT-CHANGE----------------------------------------------------------
 tools_dir=${tools_dir:-/g/data/vz35/ONT_16s_workflow/tools/brf_ont_16s_workflow/}
-qc_script=${tools_dir}/qc_report.py
-qc_config=${qc_config:-${tools_dir}/qc_config.yaml}
+qc_script=${tools_dir}/qc_report/qc_report.py
+qc_config=${qc_config:-${tools_dir}/qc_report/qc_config.yaml}
 qc_python=${qc_python:-/g/data/vz35/ONT_16s_workflow/tools/qc_env/bin/python3}
 
 if [[ ! -d "$output_dir" ]]; then

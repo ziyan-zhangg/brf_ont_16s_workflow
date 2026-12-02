@@ -18,7 +18,7 @@ The workflow runs in a single PBS job (`run_script.qsub`) that calls a pre-step 
 | Step 5 | -> **Cutadapt** (two-pass) | Normalises read orientation and trims 5'/3' primers |
 | Step 6 | -> organise + summarise | Groups reads by client, writes per-client and run-level read-count summaries |
 | Step 7 | -> log collection | Moves all `*.log` / `*.txt` files into `run_log_<date>/` |
-| Post-step | `qc_report.py` | Per-sample PASS / CHECK / FAIL report into `qc_report/` (see [Per-sample QC report](#per-sample-qc-report)) |
+| Post-step | `qc_report/qc_report.py` | Per-sample PASS / CHECK / FAIL report into `qc_report/` (see [Per-sample QC report](#per-sample-qc-report)) |
 
 After running the pipeline on the control sample and confirming that demultiplexing counts and per-sample yields match expectations, the same `run_script.qsub` can be submitted unchanged for production samples.
 
@@ -62,13 +62,14 @@ generate_primer_setup.py         # Pre-step: sample sheet -> primer setup file
 filter_chopper_demux_minibar.py  # Core pipeline: Steps 1-7
 demux_qc.py                      # Step 3: per-sample demux QC (imported by core script)
 cutadapt_2pass.py                # Step 5: two-pass cutadapt (imported by core script)
-qc_report.py                     # Post-step: per-sample QC report (reads demux_qc/ + counts)
-qc_report_template.html          # Page template for qc_report.html (must sit beside qc_report.py)
-qc_config.yaml                   # QC report thresholds, versioned
-run_qc_report.qsub               # PBS wrapper to re-run qc_report.py on a finished run
+qc_report/                       # Post-step: per-sample QC report (everything it needs)
+  qc_report.py                   #   QC report script (reads demux_qc/ + counts)
+  qc_report_template.html        #   Page template for qc_report.html (must sit beside qc_report.py)
+  qc_config.yaml                 #   QC report thresholds, versioned
+  run_qc_report.qsub             #   PBS wrapper to re-run qc_report.py on a finished run
 ```
 
-`demux_qc.py` and `cutadapt_2pass.py` are imported as siblings of the core script, so all four `.py` files must sit in the same directory on Gadi.
+`demux_qc.py` and `cutadapt_2pass.py` are imported as siblings of the core script, so all four core `.py` files must sit in the same directory on Gadi. `qc_report/qc_report.py` imports `filter_chopper_demux_minibar.py` and `demux_qc.py` from the parent directory, so keep `qc_report/` inside the repo checkout.
 
 ---
 
@@ -388,9 +389,9 @@ The main output is **`qc_report/qc_report.html`**: a single self-contained page 
 It is a pure reader of `demux_qc/` and `read_counts_summary.txt`: no FASTQ access, no Minibar, no Chopper. It takes seconds and runs automatically at the end of `run_script.qsub` (`run_qc_report=1`). A QC failure there is reported but does not fail the job. To re-run it -- after changing thresholds, on a past run, or if the in-job report failed:
 
 ```bash
-qsub -v output_dir=<run output dir> run_qc_report.qsub
+qsub -v output_dir=<run output dir> qc_report/run_qc_report.qsub
 # or by hand
-python3 qc_report.py --output-dir <run output dir> --samplesheet <sheet.csv>
+python3 qc_report/qc_report.py --output-dir <run output dir> --samplesheet <sheet.csv>
 ```
 
 Pass `output_dir` explicitly: `run_script.qsub` stamps it with the date its job *starts*, which is not necessarily the day you submit.
@@ -426,7 +427,7 @@ Per metric 0 = pass, 1 = check, 2 = fail; the sample's flag is the worst metric.
 
 Reason codes list every non-pass metric, worst first, e.g. `FAIL: LOW_CORE(48%);LONG(22%)`; relative-mode entries carry their z (`PRIMER(30%,z=17.8)`). Codes: `READS`, `PRIMER`, `LONG`, `LOW_CORE`, `MODAL`.
 
-**PASS / CHECK / FAIL is triage, not sign-off.** Review `qc_report.html` (or `run_qc.txt` and the heatmaps) before release. Thresholds in `qc_config.yaml` are starting points and must be calibrated on past runs (including D6305 controls); bump `config_version` whenever they change -- it is recorded in every output. Set `core_window` from the observed modal length. An older config that still lists `pct_q20` runs with a warning (`ignored: Q is no longer flagged`).
+**PASS / CHECK / FAIL is triage, not sign-off.** Review `qc_report.html` (or `run_qc.txt` and the heatmaps) before release. Thresholds in `qc_report/qc_config.yaml` are starting points and must be calibrated on past runs (including D6305 controls); bump `config_version` whenever they change -- it is recorded in every output. Set `core_window` from the observed modal length. An older config that still lists `pct_q20` runs with a warning (`ignored: Q is no longer flagged`).
 
 ### Outputs -- `<output_dir>/qc_report/`
 
@@ -443,7 +444,7 @@ Reason codes list every non-pass metric, worst first, e.g. `FAIL: LOW_CORE(48%);
 
 ### Requirements and tests
 
-Needs PyYAML, and matplotlib for the static PNGs (the tables and `qc_report.html` are written without it). Both come from the shared venv `/g/data/vz35/ONT_16s_workflow/tools/qc_env`; `run_script.qsub` and `run_qc_report.qsub` call its python directly (`qc_python=.../qc_env/bin/python3`) after `module load python3/3.12.1`, so the core pipeline's environment is untouched. The wrapper checks for both packages before starting. To (re)create the venv:
+Needs PyYAML, and matplotlib for the static PNGs (the tables and `qc_report.html` are written without it). Both come from the shared venv `/g/data/vz35/ONT_16s_workflow/tools/qc_env`; `run_script.qsub` and `qc_report/run_qc_report.qsub` call its python directly (`qc_python=.../qc_env/bin/python3`) after `module load python3/3.12.1`, so the core pipeline's environment is untouched. The wrapper checks for both packages before starting. To (re)create the venv:
 
 ```bash
 module load python3/3.12.1
@@ -451,7 +452,7 @@ python3 -m venv /g/data/vz35/ONT_16s_workflow/tools/qc_env
 /g/data/vz35/ONT_16s_workflow/tools/qc_env/bin/pip install pyyaml matplotlib
 ```
 
-`tools_dir` (and `qc_python`, `qc_config`) can be overridden with `qsub -v`, so a dev copy can be tested without editing the scripts: `qsub -v output_dir=<run>,tools_dir=<dev checkout> run_qc_report.qsub`.
+`tools_dir` (and `qc_python`, `qc_config`) can be overridden with `qsub -v`, so a dev copy can be tested without editing the scripts: `qsub -v output_dir=<run>,tools_dir=<dev checkout> qc_report/run_qc_report.qsub`.
 
 `python tests/test_qc_report.py` builds fake runs in post and pre mode (real `demux_qc` + production `read_counts_summary.txt` writer) and checks the Q bins and `median_q` against a direct calculation, every metric and flag (Q never flagged), the counts parser incl. pre-mode NA handling, relative mode, controls, the old-config `pct_q20` warning, and that `qc_report.html` parses, contains every sample, has no `http://` / `https://` references and is still written without matplotlib.
 

@@ -38,14 +38,14 @@ Informational, never flagged:
 Anything < 1 kb never reaches the pipeline (MinKNOW), so a short-product
 failure can only show as low delivered reads or a low core_frac.
 
-Run at the end of run_script.qsub, or by hand / run_qc_report.qsub on any
+Run at the end of run_script.qsub, or by hand / qc_report/run_qc_report.qsub on any
 past run. Thresholds come from qc_config.yaml; change them and re-run.
 
 PASS / CHECK / FAIL is triage, not sign-off: staff review qc_report.html (or
 run_qc.txt and the heatmaps) before release.
 
 Usage:
-    python3 qc_report.py \\
+    python3 qc_report/qc_report.py \\
         --output-dir  /path/to/run_output \\
         --samplesheet /path/to/16s_samplesheet.csv \\
         [--config qc_config.yaml] [--counts read_counts_summary.txt] \\
@@ -69,8 +69,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-# Local imports: sibling modules in the same tools/ dir.
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+# Local imports: core pipeline modules in the repo root (parent of qc_report/).
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import filter_chopper_demux_minibar as core  # noqa: E402
 from demux_qc import BIN_WIDTH, CATCH_ALL, median_q_bin  # noqa: E402
 
