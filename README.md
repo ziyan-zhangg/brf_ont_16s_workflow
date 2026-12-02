@@ -129,8 +129,15 @@ run_name=ONT_16S_20260422          # Subdirectory under sequencer_uploads/
 samplesheet=/g/data/vz35/ONT_16s_workflow/sample_sheet/16s_samplesheet.csv
 output_dir=/g/data/vz35/ONT_16s_workflow/minibar_output/ONT_16S_TBC_<date>
 filter_stage=post                  # post | pre -- see "Filter stage" above
+run_chopper=0                      # 1 = run Chopper, 0 = skip it (default: off)
+run_cutadapt=1                     # 1 = run Cutadapt, 0 = skip it (default: on)
 run_qc_report=1                    # 1 = write qc_report/ at the end of the job
 ```
+
+**Chopper / Cutadapt switches.** These map to `--no-chopper` / `--no-cutadapt` on the core script (which runs both tools when called directly).
+
+- `run_chopper=0` skips steps 1 and 4: raw `fastq_pass` reads go straight to Minibar and are delivered without any Q/length filtering beyond MinKNOW's own. `filter_stage` has no effect and the run is recorded as `post`. `post_chopper` / `pct_retained` are blank in `read_counts_summary.txt`, so `long_frac` shows as NA in the QC report.
+- `run_cutadapt=0` skips step 5: deliverables stay as untrimmed, mixed-orientation `sample_<SampleID>.fastq` (not `<SampleID>.fastq.gz`), and `primer_found` shows as NA in the QC report.
 
 Everything in the `DONT-CHANGE` section below resolves automatically from these variables.
 
@@ -149,7 +156,7 @@ Optional `Comment` can be put based on the amplification tendency.
 
 ### 2. Update the Variables section
 
-Open `run_script.qsub` and set `run_name`, `samplesheet`, `output_dir`, and `filter_stage`.
+Open `run_script.qsub` and set `run_name`, `samplesheet`, `output_dir`, `filter_stage`, and the `run_chopper` / `run_cutadapt` switches.
 
 ### 3. Submit the job
 
