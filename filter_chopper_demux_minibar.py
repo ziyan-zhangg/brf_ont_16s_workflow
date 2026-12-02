@@ -35,6 +35,18 @@ skips exactly one step: pre skips step 4, post skips step 1.
 
 Minibar flags are identical in both modes: -e 1 -E 5 -l 200 -M 2 -F.
 
+Chopper and Cutadapt can each be switched off:
+    --no-chopper   skip Chopper entirely. Raw fastq_pass files go straight to
+                   Minibar (as in post mode) and steps 1 and 4 are both
+                   skipped; --filter-stage is then ignored and recorded as
+                   post, since the demux QC sees raw demultiplexed reads.
+    --no-cutadapt  skip step 5. Deliverables keep Minibar's name,
+                   sample_<SampleID>.fastq (uncompressed, untrimmed, mixed
+                   orientation), and the cutadapt columns of
+                   read_counts_summary.txt are left blank.
+Both tools run by default when this script is called directly; the
+run_script.qsub wrapper sets its own defaults (Chopper off, Cutadapt on).
+
 Demux QC runs in both modes but means different things: in post mode it
 profiles genuinely raw demultiplexed reads, in pre mode the reads have
 already been through Chopper. The stage is recorded in every QC output.
@@ -58,7 +70,7 @@ Usage:
         [--minibar  /path/to/minibar.py] \\
         [--min-quality 15] [--minlength 1000] [--maxlength 2000] \\
         [--minibar-work-dir $PBS_JOBFS] \\
-        [--diagnostic]
+        [--diagnostic] [--no-chopper] [--no-cutadapt]
 
     --diagnostic is shorthand for
         --filter-stage post --minlength 100 --maxlength 5000
@@ -697,6 +709,8 @@ def write_run_summary(
     qc_by_sid: dict[str, SampleQC] | None = None,
     chopper_by_sid: dict[str, tuple[int, int]] | None = None,
     cutadapt_by_sid: dict[str, CutadaptStats] | None = None,
+    chopper_desc: str = "on",
+    cutadapt_on: bool = True,
 ) -> None:
     """
     Write read_counts_summary.txt.
@@ -715,9 +729,16 @@ def write_run_summary(
     In --filter-stage pre the reads were filtered before demultiplexing, so
     no raw_demuxed count exists; that column and pct_retained are left blank
     rather than being filled with a post-filter number.
+
+    With Chopper off (chopper_desc == "off") post_chopper and pct_retained
+    are blank; with Cutadapt off the two cutadapt columns are blank.
     """
     log("")
     banner("Generating read count summary")
+    chopper_on = chopper_desc != "off"
+    filtered_label = (str(filtered_dir) if filtered_dir
+                      else "<none: post-demux filtering>" if chopper_on
+                      else "<none: Chopper off>")
 
     qc_by_sid = qc_by_sid or {}
     chopper_by_sid = chopper_by_sid or {}
@@ -740,9 +761,11 @@ def write_run_summary(
         "========================================",
         " Minibar Demultiplexing Read Count Summary",
         f" Raw input dir:     {raw_input_dir}",
-        f" Filtered dir:      {filtered_dir if filtered_dir else '<none: post-demux filtering>'}",
+        f" Filtered dir:      {filtered_label}",
         f" Out dir:           {output_dir}",
         f" Filter stage:      {filter_stage}",
+        f" Chopper:           {chopper_desc}",
+        f" Cutadapt:          {'on' if cutadapt_on else 'off'}",
         f" Date:              {datetime.now():%Y-%m-%d %H:%M:%S}",
         "========================================",
         (
@@ -855,14 +878,16 @@ def write_run_summary(
         "   raw_demuxed          reads Minibar assigned, before filtering"
         + ("" if filter_stage == "post"
            else " (n/a: filtered pre-demux)"),
-        "   post_chopper         reads surviving the Chopper length/Q filter",
+        "   post_chopper         reads surviving the Chopper length/Q filter"
+        + ("" if chopper_on else " (n/a: Chopper off)"),
         "   pct_retained         post_chopper / raw_demuxed",
-        "   post_cutadapt_pass1  reads with a findable forward primer",
+        "   post_cutadapt_pass1  reads with a findable forward primer"
+        + ("" if cutadapt_on else " (n/a: Cutadapt off)"),
         "   pct_pass1_kept       post_cutadapt_pass1 / cutadapt input;",
         "                        low here with a healthy raw_demuxed means",
         "                        correct barcode, wrong product",
     ]
-    if filter_stage == "post":
+    if filter_stage == "post" and chopper_on:
         lines += [
             "",
             " Note: sample_unk and sample_Multiple_Matches are left unfiltered --",
@@ -931,6 +956,15 @@ def parse_args() -> argparse.Namespace:
                         "Explicitly given flags still win.")
     p.add_argument("--no-demux-qc", action="store_true",
                    help="Skip the per-sample demux QC pass (Step 3).")
+    p.add_argument("--no-chopper", action="store_true",
+                   help="Do not run Chopper at all: raw fastq_pass files go "
+                        "straight to Minibar and steps 1 and 4 are skipped. "
+                        "--filter-stage is ignored (recorded as post). The "
+                        "length window still sets the demux QC bins.")
+    p.add_argument("--no-cutadapt", action="store_true",
+                   help="Skip the two-pass cutadapt step (Step 5). "
+                        "Deliverables stay as untrimmed "
+                        "sample_<SampleID>.fastq.")
 
     p.add_argument("--cutadapt", type=Path, default=DEFAULT_CUTADAPT,
                    help=f"Path to cutadapt binary (default: {DEFAULT_CUTADAPT}).")
@@ -968,6 +1002,16 @@ def _resolve_filter_settings(args: argparse.Namespace,
         for key in ("minlength", "maxlength"):
             if getattr(args, key) is None:
                 setattr(args, key, _DIAGNOSTIC[key])
+
+    if args.no_chopper:
+        # Without Chopper, Minibar always sees the raw fastq_pass reads, which
+        # is exactly what post mode records -- and the only stage under which
+        # demux_qc and qc_report treat the counts as raw_demuxed.
+        if args.filter_stage == "pre":
+            print(" NOTE: --no-chopper given; --filter-stage pre is ignored "
+                  "(raw reads go straight to Minibar, recorded as post).",
+                  flush=True)
+        args.filter_stage = "post"
 
     if args.filter_stage is None:
         args.filter_stage = "pre"
@@ -1030,11 +1074,11 @@ def main() -> None:
         sys.exit(f"ERROR: raw input dir not found: {args.raw_input_dir}")
     if not args.primer_file.is_file():
         sys.exit(f"ERROR: primer file not found: {args.primer_file}")
-    if not args.chopper.is_file():
+    if not args.no_chopper and not args.chopper.is_file():
         sys.exit(f"ERROR: chopper not found: {args.chopper}")
     if not args.minibar.is_file():
         sys.exit(f"ERROR: minibar.py not found: {args.minibar}")
-    if not args.cutadapt.is_file():
+    if not args.no_cutadapt and not args.cutadapt.is_file():
         sys.exit(f"ERROR: cutadapt not found: {args.cutadapt}")
 
     output_dir = args.output_dir
@@ -1060,12 +1104,15 @@ def main() -> None:
     if args.minibar_work_dir is None and not os.environ.get("PBS_JOBFS"):
         log(f" WARNING: PBS_JOBFS unset; Minibar working dirs go to "
             f"{minibar_work_dir}")
-    log(f" Chopper:      -q {args.min_quality} --minlength {args.minlength} "
-        f"--maxlength {args.maxlength}"
+    chopper_desc = ("off" if args.no_chopper else
+                    f"-q {args.min_quality} --minlength {args.minlength} "
+                    f"--maxlength {args.maxlength}")
+    log(f" Chopper:      {chopper_desc}"
         + ("   [--diagnostic]" if args.diagnostic else ""))
+    log(f" Cutadapt:     {'off' if args.no_cutadapt else 'on'}")
 
     # ---- Step 1: Chopper, pre-demux only ----
-    if args.filter_stage == "pre":
+    if args.filter_stage == "pre" and not args.no_chopper:
         # Intermediate and uncompressed, so it goes to node-local jobfs
         # alongside the Minibar work dirs rather than onto /g/data.
         filtered_dir = (Path(os.environ["PBS_JOBFS"])
@@ -1084,7 +1131,9 @@ def main() -> None:
         if not minibar_inputs:
             sys.exit(f"ERROR: no *.fastq.gz files found in {args.raw_input_dir}")
         log("")
-        banner("STEP 1: Chopper filtering SKIPPED (--filter-stage post)")
+        banner("STEP 1: Chopper filtering SKIPPED ("
+               + ("--no-chopper" if args.no_chopper else "--filter-stage post")
+               + ")")
         log(f" Feeding {len(minibar_inputs)} raw file(s) straight to Minibar.")
         log("========================================")
         total_input = count_raw_total(minibar_inputs)
@@ -1126,7 +1175,12 @@ def main() -> None:
 
     # ---- Step 4: Chopper per sample, post-demux only ----
     chopper_by_sid: dict[str, tuple[int, int]] = {}
-    if args.filter_stage == "post":
+    if args.no_chopper:
+        log("")
+        banner("STEP 4: Per-sample Chopper SKIPPED (--no-chopper)")
+        log(" Chopper is switched off; reads are delivered unfiltered.")
+        log("========================================")
+    elif args.filter_stage == "post":
         chopper_by_sid = run_chopper_per_sample(
             integrated_dir=integrated_dir,
             chopper_prog=args.chopper,
@@ -1144,15 +1198,23 @@ def main() -> None:
         log("========================================")
 
     # ---- Step 5: two-pass cutadapt ----
-    _, cutadapt_stats = run_cutadapt_step(
-        integrated_dir=integrated_dir,
-        primer_file=args.primer_file,
-        output_dir=output_dir,
-        cutadapt=args.cutadapt,
-        threads=args.cutadapt_threads,
-        error_rate=args.cutadapt_error_rate,
-    )
-    cutadapt_by_sid = {s.sample_id: s for s in cutadapt_stats}
+    cutadapt_by_sid: dict[str, CutadaptStats] = {}
+    if args.no_cutadapt:
+        log("")
+        banner("STEP 5: Cutadapt SKIPPED (--no-cutadapt)")
+        log(" Reads keep their Minibar name (sample_<SampleID>.fastq) and are")
+        log(" neither re-oriented nor primer-trimmed.")
+        log("========================================")
+    else:
+        _, cutadapt_stats = run_cutadapt_step(
+            integrated_dir=integrated_dir,
+            primer_file=args.primer_file,
+            output_dir=output_dir,
+            cutadapt=args.cutadapt,
+            threads=args.cutadapt_threads,
+            error_rate=args.cutadapt_error_rate,
+        )
+        cutadapt_by_sid = {s.sample_id: s for s in cutadapt_stats}
 
     # ---- Step 6 ----
     samples = load_client_map(args.samplesheet)
@@ -1165,6 +1227,8 @@ def main() -> None:
         qc_by_sid=qc_by_sid,
         chopper_by_sid=chopper_by_sid,
         cutadapt_by_sid=cutadapt_by_sid,
+        chopper_desc=chopper_desc,
+        cutadapt_on=not args.no_cutadapt,
     )
 
     # ---- Step 7: gather logs into run_log_<date>/ ----

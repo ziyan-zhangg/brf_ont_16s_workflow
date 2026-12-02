@@ -27,6 +27,10 @@
 # Both modes share this numbering, so step N means the same thing in either
 # job log. pre skips step 4; post skips step 1.
 #
+# run_chopper / run_cutadapt switch those tools on or off (defaults: Chopper
+# OFF, Cutadapt ON). With Chopper off, steps 1 and 4 are both skipped and
+# filter_stage has no effect. With Cutadapt off, step 5 is skipped.
+#
 # Set filter_stage below to choose when Chopper runs. post is the production
 # default: MinKNOW already drops reads < 1 kb and < Q15 from fastq_pass, so
 # post mode only adds the > 2 kb reads to Minibar's load, and it is the only
@@ -115,6 +119,15 @@ output_dir=/g/data/vz35/ONT_16s_workflow/minibar_output/ONT_16S_TBC_${date_stamp
 #   pre  - filter raw fastq.gz first, then demultiplex          (legacy)
 filter_stage=post
 
+# On/off switches for the two read-processing tools (1 = on, 0 = off).
+#   run_chopper=0   no Q/length filtering at all: raw fastq_pass reads go
+#                   straight to Minibar and are delivered unfiltered
+#                   (steps 1 and 4 skipped; filter_stage is ignored).
+#   run_cutadapt=0  no orientation/primer trimming (step 5 skipped):
+#                   deliverables stay as sample_<SampleID>.fastq.
+run_chopper=0
+run_cutadapt=1
+
 # 1 = write the per-sample QC report (qc_report/) after the pipeline.
 # Non-fatal: a QC failure is reported but does not fail the job.
 run_qc_report=1
@@ -147,6 +160,13 @@ case "$filter_stage" in
     *) echo "ERROR: filter_stage must be 'pre' or 'post', got '${filter_stage}'" >&2
        exit 1 ;;
 esac
+for _sw in run_chopper run_cutadapt; do
+    case "${!_sw}" in
+        0|1) ;;
+        *) echo "ERROR: ${_sw} must be 0 or 1, got '${!_sw}'" >&2
+           exit 1 ;;
+    esac
+done
 
 mkdir -p "$output_dir"
 
@@ -164,6 +184,8 @@ else
 fi
 mkdir -p "$minibar_work_dir"
 core_extra_args+=(--minibar-work-dir "$minibar_work_dir")
+if [[ "$run_chopper"  == "0" ]]; then core_extra_args+=(--no-chopper);  fi
+if [[ "$run_cutadapt" == "0" ]]; then core_extra_args+=(--no-cutadapt); fi
 
 #=============================================================================
 # PRE-STEP: Generate primer setup file
@@ -185,10 +207,17 @@ echo "========================================"
 # CORE: Chopper filter -> Minibar demux -> demux QC -> cutadapt -> by client
 #       (Chopper runs before or after demux depending on $filter_stage)
 #=============================================================================
-echo " Filter stage: ${filter_stage}"
-if [[ "$filter_stage" == "post" ]]; then
-    echo " Minibar work dir: ${minibar_work_dir}"
+if [[ "$run_chopper" == "1" ]]; then
+    echo " Chopper:      on (filter stage: ${filter_stage})"
+else
+    echo " Chopper:      off (filter_stage ignored)"
 fi
+if [[ "$run_cutadapt" == "1" ]]; then
+    echo " Cutadapt:     on"
+else
+    echo " Cutadapt:     off"
+fi
+echo " Minibar work dir: ${minibar_work_dir}"
 echo "========================================"
 
 python3 "$core_script" \

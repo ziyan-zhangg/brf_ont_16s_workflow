@@ -1,3 +1,9 @@
+v6.02
+Date: 2026-12-02
+* Add: on/off switches for Chopper and Cutadapt (run_chopper / run_cutadapt in
+  run_script.qsub; --no-chopper / --no-cutadapt in the core script).
+* Change: run_script.qsub default is now Chopper OFF, Cutadapt ON.
+
 v6.01
 Date: 2026-10-20
 * Update: small changes to the final report.
