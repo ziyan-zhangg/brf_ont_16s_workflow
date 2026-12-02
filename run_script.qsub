@@ -22,7 +22,7 @@
 #               Step 5 - Cutadapt two-pass orient + trim
 #               Step 6 - Organise reads by client + write summaries
 #               Step 7 - Collect logs into run_log_<date>/
-#   Post-step: qc_report.py -> qc_report/  (per-sample PASS / CHECK / FAIL)
+#   Post-step: qc_report/qc_report.py -> qc_report/  (per-sample PASS / CHECK / FAIL)
 #
 # Both modes share this numbering, so step N means the same thing in either
 # job log. pre skips step 4; post skips step 1.
@@ -135,8 +135,8 @@ raw_input_dir="${_fq_dirs[0]}"
 tools_dir=/g/data/vz35/ONT_16s_workflow/tools/brf_ont_16s_workflow/
 generate_primer_script=${tools_dir}/generate_primer_setup.py # attention to location
 core_script=${tools_dir}/filter_chopper_demux_minibar.py # attention to location
-qc_script=${tools_dir}/qc_report.py
-qc_config=${tools_dir}/qc_config.yaml
+qc_script=${tools_dir}/qc_report/qc_report.py
+qc_config=${tools_dir}/qc_report/qc_config.yaml
 qc_python=/g/data/vz35/ONT_16s_workflow/tools/qc_env/bin/python3
 
 primer_output_dir=/g/data/vz35/ONT_16s_workflow/sample_sheet
@@ -206,12 +206,12 @@ python3 "$core_script" \
 #=============================================================================
 # Takes seconds. Deliverables are already in place by now, so a QC failure
 # is reported but does not fail the job; re-run it by hand or with
-# run_qc_report.qsub. Uses the qc_env venv (PyYAML, matplotlib) via its own
+# qc_report/run_qc_report.qsub. Uses the qc_env venv (PyYAML, matplotlib) via its own
 # python, so the core pipeline's environment is untouched.
 if [[ "$run_qc_report" == "1" ]]; then
     if [[ ! -x "$qc_python" ]]; then
         echo "WARNING: QC venv python not found at ${qc_python}; skipping QC report." >&2
-        echo "         Re-run with: qsub -v output_dir=${output_dir} run_qc_report.qsub" >&2
+        echo "         Re-run with: qsub -v output_dir=${output_dir} ${tools_dir}/qc_report/run_qc_report.qsub" >&2
     elif "$qc_python" "$qc_script" \
         --output-dir  "$output_dir" \
         --samplesheet "$samplesheet" \
@@ -219,6 +219,6 @@ if [[ "$run_qc_report" == "1" ]]; then
         echo " QC report: ${output_dir}/qc_report/qc_report.html"
     else
         echo "WARNING: qc_report.py failed; pipeline outputs are unaffected." >&2
-        echo "         Re-run with: qsub -v output_dir=${output_dir} run_qc_report.qsub" >&2
+        echo "         Re-run with: qsub -v output_dir=${output_dir} ${tools_dir}/qc_report/run_qc_report.qsub" >&2
     fi
 fi
